@@ -2,6 +2,8 @@
 
 BB plugin that automatically indents and continues numbered lists in the composer.
 
+![Auto List demo](./assets/demo.gif)
+
 ## Install
 
 ```sh

@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-auto-list",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -20,7 +20,11 @@
     "name": "Auto List",
     "description": "Automatically indents and continues numbered lists on Shift+Enter in the composer.",
     "branding": {
-      "icon": "ListTodo"
+      "icon": "ListTodo",
+      "logo": {
+        "light": "./assets/logo-light.svg",
+        "dark": "./assets/logo-dark.svg"
+      }
     },
     "server": "./server.ts",
     "app": "./app.tsx",

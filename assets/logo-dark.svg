@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#18181B" stroke="#27272A" stroke-width="3"/>
+  <text x="28" y="56" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="24" font-weight="700" fill="#FAFAFA">1.</text>
+  <rect x="59" y="43" width="43" height="9" rx="4.5" fill="#FAFAFA"/>
+  <text x="28" y="90" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="24" font-weight="700" fill="#A1A1AA">2.</text>
+  <rect x="59" y="77" width="30" height="9" rx="4.5" fill="#52525B"/>
+</svg>
