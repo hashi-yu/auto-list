@@ -1,8 +1,14 @@
 {
   "name": "bb-plugin-auto-list",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "license": "MIT",
+  "keywords": [
+    "bb-plugin",
+    "markdown",
+    "composer",
+    "list"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/hashi-yu/auto-list.git"
@@ -29,6 +35,12 @@
     "server": "./server.ts",
     "app": "./app.tsx",
     "skills": []
+  },
+  "bbMarketplace": {
+    "category": "thread-content",
+    "screenshots": [
+      "./assets/demo.gif"
+    ]
   },
   "devDependencies": {
     "@get-bb/plugin-sdk": "0.6.157",
