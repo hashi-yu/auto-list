@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-auto-list",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -39,7 +39,7 @@
   "bbMarketplace": {
     "category": "thread-content",
     "screenshots": [
-      "./assets/demo.gif"
+      "./assets/screenshot.png"
     ]
   },
   "devDependencies": {
