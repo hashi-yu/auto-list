@@ -4,12 +4,12 @@ export default async function plugin(bb: BbPluginApi) {
   bb.settings.define({
     enabled: {
       type: "boolean",
-      label: "Enable numbered list continuation",
+      label: "Enable list auto-indentation and continuation",
       default: true,
     },
     exitOnEmptyItem: {
       type: "boolean",
-      label: "Clear empty numbered item on Shift+Enter",
+      label: "Clear empty list item on Shift+Enter",
       default: true,
     },
   });

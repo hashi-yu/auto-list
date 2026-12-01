@@ -1,4 +1,5 @@
 export interface OrderedListMatch {
+  kind: "ordered";
   indent: string;
   number: number;
   delimiter: "." | ")";
@@ -6,6 +7,17 @@ export interface OrderedListMatch {
   content: string;
   prefix: string;
 }
+
+export interface UnorderedListMatch {
+  kind: "unordered";
+  indent: string;
+  marker: "-" | "*";
+  space: string;
+  content: string;
+  prefix: string;
+}
+
+export type ListLineMatch = OrderedListMatch | UnorderedListMatch;
 
 export type ShiftEnterAction =
   | { kind: "none" }
@@ -15,48 +27,77 @@ export type ShiftEnterAction =
 export const DEFAULT_LIST_INDENT = "  ";
 
 const ORDERED_LIST_LINE_RE = /^([ \t]*)(\d+)([.)])([ \t]+)(.*)$/;
+const UNORDERED_LIST_LINE_RE = /^([ \t]*)([-*])([ \t]+)(.*)$/;
 const UNINDENTED_ORDERED_PREFIX_RE = /^(\d+)([.)]) $/;
+const UNINDENTED_UNORDERED_PREFIX_RE = /^([-*]) $/;
 
 /**
  * Returns the indent to prepend when the user just typed a space to complete
- * an unindented ordered list marker such as `"1. "` or `"1) "`.
+ * an unindented list marker such as `"1. "`, `"1) "`, `"- "`, or `"* "`.
  */
 export function computeSpaceInputIndent(
   lineBeforeCaret: string,
   options: { defaultIndent?: string } = {},
 ): string | null {
-  const match = UNINDENTED_ORDERED_PREFIX_RE.exec(lineBeforeCaret);
-  if (!match) return null;
-
-  const number = Number.parseInt(match[1]!, 10);
-  if (!Number.isSafeInteger(number) || !Number.isSafeInteger(number + 1)) {
-    return null;
+  const ordered = UNINDENTED_ORDERED_PREFIX_RE.exec(lineBeforeCaret);
+  if (ordered) {
+    const number = Number.parseInt(ordered[1]!, 10);
+    if (!Number.isSafeInteger(number) || !Number.isSafeInteger(number + 1)) {
+      return null;
+    }
+    return options.defaultIndent ?? DEFAULT_LIST_INDENT;
   }
 
-  return options.defaultIndent ?? DEFAULT_LIST_INDENT;
+  if (UNINDENTED_UNORDERED_PREFIX_RE.test(lineBeforeCaret)) {
+    return options.defaultIndent ?? DEFAULT_LIST_INDENT;
+  }
+
+  return null;
 }
 
 /**
- * Parses a single line up to the caret as a Markdown-style ordered list item.
+ * Parses a single line up to the caret as a Markdown-style ordered or unordered list item.
  */
-export function matchOrderedListLine(lineBeforeCaret: string): OrderedListMatch | null {
-  const match = ORDERED_LIST_LINE_RE.exec(lineBeforeCaret);
-  if (!match) return null;
+export function matchListLine(lineBeforeCaret: string): ListLineMatch | null {
+  const ordered = ORDERED_LIST_LINE_RE.exec(lineBeforeCaret);
+  if (ordered) {
+    const [, indent, digits, delimiter, space, content] = ordered;
+    const number = Number.parseInt(digits, 10);
+    if (!Number.isSafeInteger(number) || !Number.isSafeInteger(number + 1)) {
+      return null;
+    }
 
-  const [, indent, digits, delimiter, space, content] = match;
-  const number = Number.parseInt(digits, 10);
-  if (!Number.isSafeInteger(number) || !Number.isSafeInteger(number + 1)) {
-    return null;
+    return {
+      kind: "ordered",
+      indent,
+      number,
+      delimiter: delimiter as "." | ")",
+      space,
+      content,
+      prefix: `${indent}${digits}${delimiter}${space}`,
+    };
   }
 
-  return {
-    indent,
-    number,
-    delimiter: delimiter as "." | ")",
-    space,
-    content,
-    prefix: `${indent}${digits}${delimiter}${space}`,
-  };
+  const unordered = UNORDERED_LIST_LINE_RE.exec(lineBeforeCaret);
+  if (unordered) {
+    const [, indent, marker, space, content] = unordered;
+    return {
+      kind: "unordered",
+      indent,
+      marker: marker as "-" | "*",
+      space,
+      content,
+      prefix: `${indent}${marker}${space}`,
+    };
+  }
+
+  return null;
+}
+
+/** Backwards-compatible alias for ordered-list matching. */
+export function matchOrderedListLine(lineBeforeCaret: string): OrderedListMatch | null {
+  const match = matchListLine(lineBeforeCaret);
+  return match?.kind === "ordered" ? match : null;
 }
 
 /**
@@ -64,7 +105,9 @@ export function matchOrderedListLine(lineBeforeCaret: string): OrderedListMatch 
  *
  * - `"1. aaaa"` (no indent yet) -> indent current line with `"  "` and continue with `"  2. "`
  * - `"  1. aaaa"` (already indented) -> keep indent and continue with `"  2. "`
- * - `"  2. "` (empty item, nothing after caret on the same line) -> exit list by deleting `"  2. "`
+ * - `"- aaaa"` / `"* aaaa"` (no indent yet) -> indent current line with `"  "` and continue with `"  - "` / `"  * "`
+ * - `"  - aaaa"` / `"  * aaaa"` -> keep indent and continue with `"  - "` / `"  * "`
+ * - `"  2. "` / `"  - "` (empty item, nothing after caret on the same line) -> exit list by deleting prefix
  * - Non-list line -> no action
  */
 export function computeShiftEnterAction(
@@ -72,7 +115,7 @@ export function computeShiftEnterAction(
   lineAfterCaret: string,
   options: { exitOnEmptyItem?: boolean; defaultIndent?: string } = {},
 ): ShiftEnterAction {
-  const match = matchOrderedListLine(lineBeforeCaret);
+  const match = matchListLine(lineBeforeCaret);
   if (!match) return { kind: "none" };
 
   const hasContentBeforeCaret = match.content.trim().length > 0;
@@ -86,15 +129,19 @@ export function computeShiftEnterAction(
   }
 
   if (!hasContentBeforeCaret && hasContentAfterCaret) {
-    // Caret is right after "1. " while text exists after it (e.g. "1. |aaaa").
-    // Avoid deleting the prefix or duplicating the number.
+    // Caret is right after "1. " or "- " while text exists after it (e.g. "- |aaaa").
+    // Avoid deleting the prefix or duplicating the marker.
     return { kind: "none" };
   }
 
   const defaultIndent = options.defaultIndent ?? DEFAULT_LIST_INDENT;
   const currentLineIndentToAdd = match.indent.length === 0 ? defaultIndent : "";
   const effectiveIndent = match.indent.length === 0 ? defaultIndent : match.indent;
-  const nextPrefix = `${effectiveIndent}${match.number + 1}${match.delimiter}${match.space}`;
+
+  const nextPrefix =
+    match.kind === "ordered"
+      ? `${effectiveIndent}${match.number + 1}${match.delimiter}${match.space}`
+      : `${effectiveIndent}${match.marker}${match.space}`;
 
   return { kind: "continue", nextPrefix, currentLineIndentToAdd };
 }

@@ -4,13 +4,15 @@ import {
   computeShiftEnterAction,
   computeSpaceInputIndent,
   getLineAroundOffset,
+  matchListLine,
   matchOrderedListLine,
 } from "./list-continuation.ts";
 
-describe("matchOrderedListLine", () => {
+describe("matchListLine", () => {
   it("matches a standard numbered list item", () => {
     const match = matchOrderedListLine("1. aaaa");
     assert.deepEqual(match, {
+      kind: "ordered",
       indent: "",
       number: 1,
       delimiter: ".",
@@ -23,6 +25,7 @@ describe("matchOrderedListLine", () => {
   it("preserves indentation, multi-digit numbers, and parenthesis delimiter", () => {
     const match = matchOrderedListLine("  10) hello world");
     assert.deepEqual(match, {
+      kind: "ordered",
       indent: "  ",
       number: 10,
       delimiter: ")",
@@ -32,10 +35,32 @@ describe("matchOrderedListLine", () => {
     });
   });
 
-  it("ignores lines without whitespace after the delimiter", () => {
-    assert.equal(matchOrderedListLine("1.aaaa"), null);
-    assert.equal(matchOrderedListLine("v1.0 release"), null);
-    assert.equal(matchOrderedListLine("plain text"), null);
+  it("matches unordered list items with - and *", () => {
+    assert.deepEqual(matchListLine("- item"), {
+      kind: "unordered",
+      indent: "",
+      marker: "-",
+      space: " ",
+      content: "item",
+      prefix: "- ",
+    });
+    assert.deepEqual(matchListLine("  * nested"), {
+      kind: "unordered",
+      indent: "  ",
+      marker: "*",
+      space: " ",
+      content: "nested",
+      prefix: "  * ",
+    });
+  });
+
+  it("ignores lines without whitespace after the delimiter or horizontal rules", () => {
+    assert.equal(matchListLine("1.aaaa"), null);
+    assert.equal(matchListLine("v1.0 release"), null);
+    assert.equal(matchListLine("-aaaa"), null);
+    assert.equal(matchListLine("*bold*"), null);
+    assert.equal(matchListLine("--- "), null);
+    assert.equal(matchListLine("plain text"), null);
   });
 });
 
@@ -56,18 +81,49 @@ describe("computeShiftEnterAction", () => {
     });
   });
 
+  it("indents and continues unordered list items (- and *)", () => {
+    assert.deepEqual(computeShiftEnterAction("- first", ""), {
+      kind: "continue",
+      currentLineIndentToAdd: "  ",
+      nextPrefix: "  - ",
+    });
+    assert.deepEqual(computeShiftEnterAction("  - second", ""), {
+      kind: "continue",
+      currentLineIndentToAdd: "",
+      nextPrefix: "  - ",
+    });
+    assert.deepEqual(computeShiftEnterAction("* star item", ""), {
+      kind: "continue",
+      currentLineIndentToAdd: "  ",
+      nextPrefix: "  * ",
+    });
+  });
+
   it("continues and indents when splitting a non-empty item mid-line", () => {
     assert.deepEqual(computeShiftEnterAction("1. aaa", "bbb"), {
       kind: "continue",
       currentLineIndentToAdd: "  ",
       nextPrefix: "  2. ",
     });
+    assert.deepEqual(computeShiftEnterAction("  - aaa", "bbb"), {
+      kind: "continue",
+      currentLineIndentToAdd: "",
+      nextPrefix: "  - ",
+    });
   });
 
-  it("exits an empty numbered item (including indent) by default", () => {
+  it("exits an empty list item (including indent) by default", () => {
     assert.deepEqual(computeShiftEnterAction("  2. ", ""), {
       kind: "exit",
       deleteLength: 5,
+    });
+    assert.deepEqual(computeShiftEnterAction("  - ", ""), {
+      kind: "exit",
+      deleteLength: 4,
+    });
+    assert.deepEqual(computeShiftEnterAction("  * ", ""), {
+      kind: "exit",
+      deleteLength: 4,
     });
   });
 
@@ -76,10 +132,17 @@ describe("computeShiftEnterAction", () => {
       computeShiftEnterAction("  2. ", "", { exitOnEmptyItem: false }),
       { kind: "none" },
     );
+    assert.deepEqual(
+      computeShiftEnterAction("  - ", "", { exitOnEmptyItem: false }),
+      { kind: "none" },
+    );
   });
 
   it("does nothing when caret is right after prefix with content after it", () => {
     assert.deepEqual(computeShiftEnterAction("1. ", "aaaa"), {
+      kind: "none",
+    });
+    assert.deepEqual(computeShiftEnterAction("  - ", "aaaa"), {
       kind: "none",
     });
   });
@@ -92,14 +155,20 @@ describe("computeShiftEnterAction", () => {
 });
 
 describe("computeSpaceInputIndent", () => {
-  it("indents as soon as '1. ' is typed at the start of a line", () => {
+  it("indents as soon as '1. ', '1) ', '- ', or '* ' is typed at the start of a line", () => {
     assert.equal(computeSpaceInputIndent("1. "), "  ");
     assert.equal(computeSpaceInputIndent("12) "), "  ");
+    assert.equal(computeSpaceInputIndent("- "), "  ");
+    assert.equal(computeSpaceInputIndent("* "), "  ");
   });
 
   it("does not indent lines that are already indented or have trailing content", () => {
     assert.equal(computeSpaceInputIndent("  1. "), null);
+    assert.equal(computeSpaceInputIndent("  - "), null);
+    assert.equal(computeSpaceInputIndent("  * "), null);
     assert.equal(computeSpaceInputIndent("1. aaaa "), null);
+    assert.equal(computeSpaceInputIndent("- aaaa "), null);
+    assert.equal(computeSpaceInputIndent("--- "), null);
     assert.equal(computeSpaceInputIndent("hello "), null);
   });
 });
